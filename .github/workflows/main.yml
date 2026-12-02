@@ -1,0 +1,69 @@
+name: Galaxy Booster EXE Build
+ 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+ 
+jobs:
+  build:
+    runs-on: windows-2022
+ 
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+ 
+      - name: Extract project ZIP
+        shell: pwsh
+        run: |
+          $archive = "Galaxy-Booster-CPP-Starter.zip"
+ 
+          if (!(Test-Path $archive)) {
+            throw "Project ZIP archive not found!"
+          }
+ 
+          Expand-Archive -Path $archive -DestinationPath "source" -Force
+ 
+          Get-ChildItem source -Recurse
+ 
+      - name: Install Qt 6
+        id: install-qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+ 
+      - name: Configure CMake
+        run: |
+          cmake -S source/GalaxyBooster_CPP -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="${{ steps.install-qt.outputs.qt-path }}"
+ 
+      - name: Build Galaxy Booster
+        run: |
+          cmake --build build --config Release
+ 
+      - name: Prepare EXE package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "GalaxyBooster-Release"
+ 
+          $exe = Get-ChildItem build -Filter GalaxyBooster.exe -Recurse | Select-Object -First 1
+ 
+          if (!$exe) {
+            throw "GalaxyBooster.exe was not created!"
+          }
+ 
+          Copy-Item $exe.FullName "GalaxyBooster-Release/"
+ 
+          $plugin = Get-ChildItem build -Filter FortnitePlugin.dll -Recurse | Select-Object -First 1
+ 
+          if ($plugin) {
+            New-Item -ItemType Directory -Force -Path "GalaxyBooster-Release/Plugins"
+            Copy-Item $plugin.FullName "GalaxyBooster-Release/Plugins/"
+          }
+ 
+      - name: Upload Galaxy Booster
+        uses: actions/upload-artifact@v4
+        with:
+          name: Galaxy-Booster-Windows
+          path: GalaxyBooster-Release/
